@@ -53,7 +53,14 @@ export function normalize(result, now = Date.now()) {
     Number.isFinite(window.windowDurationMins) && window.windowDurationMins > 0 && Number.isFinite(window.resetsAt));
   if (!windows.length) throw new Error('No percentage-based Codex usage limit is available');
   const limiting = windows.reduce((a, b) => a.usedPercent >= b.usedPercent ? a : b);
-  return { remaining: 100 - limiting.usedPercent, windowMins: limiting.windowDurationMins, resetsAt: limiting.resetsAt, updatedAt: now };
+  const weekly = windows.find(window => window.windowDurationMins === 10080);
+  const resets = result.rateLimitResetCredits;
+  const expirations = resets?.availableCount === 0 || !Array.isArray(resets?.credits) ? [] : resets.credits
+    .filter(credit => credit?.status === 'available' && credit.resetType === 'codexRateLimits' &&
+      Number.isFinite(credit.expiresAt) && credit.expiresAt > now / 1000 && weekly && credit.expiresAt < weekly.resetsAt)
+    .map(credit => credit.expiresAt);
+  const resetExpiresAt = expirations.length ? Math.min(...expirations) : null;
+  return { remaining: 100 - limiting.usedPercent, windowMins: limiting.windowDurationMins, resetsAt: limiting.resetsAt, updatedAt: now, resetExpiresAt };
 }
 function curl(base, path, body) {
   const args = ['--fail-with-body', '--silent', '--show-error', '--max-time', '8', '--noproxy', '*'];
@@ -70,7 +77,7 @@ async function main() {
   let previous;
   try { previous = JSON.parse(await readFile(STATE, 'utf8')); } catch {}
   if (previous && previous.remaining === usage.remaining && previous.windowMins === usage.windowMins &&
-      previous.resetsAt === usage.resetsAt && usage.updatedAt - previous.updatedAt < 300000) return;
+      previous.resetsAt === usage.resetsAt && previous.resetExpiresAt === usage.resetExpiresAt && usage.updatedAt - previous.updatedAt < 300000) return;
   await curl(config.barUrl, '/api/apps/settings?app_id=' + APP_ID, JSON.stringify({ version: 1, values: { snapshot: JSON.stringify(usage) } }));
   await writeFile(STATE + '.next', JSON.stringify(usage), { mode: 0o600 });
   await rename(STATE + '.next', STATE);

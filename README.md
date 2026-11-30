@@ -78,6 +78,7 @@ If the device is disconnected, teardown still removes the Mac updater and report
 - Large number: percentage of quota remaining. If multiple quota windows are present, use the one with the least remaining allowance.
 - Center clock: 12-hour time from the BUSY Bar's configured local time.
 - Upper right: time until the selected quota resets, such as `2d23h`.
+- Expiring earned resets: only available reset credits that expire **before the weekly quota resets** qualify. In their final 24 hours, the right-hand panel shows amber `RESET` and time remaining. In the final hour it turns red and counts down `MM:SS` each second. The large percentage and center clock stay visible. When a reset expires or is consumed, the alert clears. Credits with no expiry, or an expiry at/after the weekly reset, do not trigger this alert. If no weekly deadline is reported, no credit-expiry alert is shown.
 - Bottom bar: remaining allowance; blue normally, red at 10% or less.
 - `STALE` and amber: no fresh usage snapshot for ten minutes. `USB` / `--%`: no valid snapshot yet.
 - OK or Start refreshes the on-device snapshot. Back exits the app; long Back remains the firmware's force-quit gesture.
@@ -97,9 +98,9 @@ BUSY Bar JavaScript app
     └─ percentage · clock · reset countdown · progress bar
 ```
 
-The Mac must be awake, signed in, and able to reach the bar over USB or Wi-Fi for live usage updates. Credentials stay with Codex on the Mac. The bar receives only remaining percentage, window duration, reset timestamp, and snapshot timestamp. It never receives an access token.
+The Mac must be awake, signed in, and able to reach the bar over USB or Wi-Fi for live usage updates. Credentials stay with Codex on the Mac. The bar receives only remaining percentage, window duration, quota reset timestamp, snapshot timestamp, and the earliest qualifying earned-reset expiry. Reset credit IDs stay on the Mac. The app never redeems a reset; use Codex to do that. It never receives an access token.
 
-The updater writes immediately when usage changes, or every five minutes as a heartbeat. The bar checks its settings and local clock every 15 seconds, redrawing only when visible pixels change. Network errors leave the app running; stale data is labeled. No firmware modifications or inference/model calls are needed.
+The updater writes immediately when usage changes, or every five minutes as a heartbeat. The bar checks its settings and local clock every 15 seconds, redrawing only when visible pixels change. During the final-hour expiry countdown, only the small alert panel updates each second; network polling stays at 15 seconds. Network errors leave the app running; stale data is labeled. No firmware modifications or inference/model calls are needed.
 
 ## Installed files and troubleshooting
 

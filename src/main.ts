@@ -1,10 +1,10 @@
 import { device } from "@shared/device";
 import { stack, render, type Node } from "@busy-app/busy-lib";
 import manifest from "./appmeta/manifest.json";
+import { resetExpiryAlert, STALE_MS } from "./alerts";
 const APP = manifest.id;
 const POLL_MS = 15000;
-const STALE_MS = 600000;
-type Usage = { remaining: number; windowMins: number; resetsAt: number; updatedAt: number };
+type Usage = { remaining: number; windowMins: number; resetsAt: number; updatedAt: number; resetExpiresAt?: number | null };
 function valid(value: Usage): boolean {
   return value !== null && typeof value === "object" &&
     typeof value.remaining === "number" && isFinite(value.remaining) && value.remaining >= 0 && value.remaining <= 100 &&
@@ -30,18 +30,20 @@ const GLYPHS: Record<string, string[]> = {
   "D": ["110", "101", "101", "101", "110"], "E": ["111", "100", "110", "100", "111"],
   "X": ["101", "101", "010", "101", "101"], "L": ["100", "100", "100", "100", "111"],
   "F": ["111", "100", "110", "100", "100"], "T": ["111", "010", "010", "010", "010"],
+  "R": ["110", "101", "110", "101", "101"],
   "S": ["011", "100", "010", "001", "110"], "A": ["010", "101", "111", "101", "101"],
   "U": ["101", "101", "101", "101", "111"], "B": ["110", "101", "110", "101", "110"],
   "W": ["101", "101", "111", "111", "101"], "I": ["111", "010", "010", "010", "111"],
   "d": ["001", "001", "111", "101", "111"], "h": ["100", "100", "110", "101", "101"],
   "m": ["000", "000", "111", "111", "101"], " ": ["0", "0", "0", "0", "0"],
 };
-function frame(data: Usage | null, clock: string): Node {
-  const stale = data !== null && Date.now() - data.updatedAt > STALE_MS;
+function frame(data: Usage | null, clock: string, now: number): Node {
+  const stale = data !== null && now - data.updatedAt > STALE_MS;
+  const alert = resetExpiryAlert(data, now);
   const remaining = data === null ? 0 : Math.round(data.remaining);
   const accent = stale || data === null ? "#E4A34A" : remaining <= 10 ? "#F06B55" : "#5AABFF";
   const amount = data === null ? "--" : String(remaining);
-  const label = data === null ? "USB" : stale ? "STALE" : resetLabel(data.resetsAt - Date.now() / 1000).replace(/ /g, "");
+  const label = data === null ? "USB" : stale ? "STALE" : resetLabel(data.resetsAt - now / 1000).replace(/ /g, "");
   const pixels: string[][] = [];
   for (let y = 0; y < 16; y++) pixels.push(new Array<string>(72).fill("."));
   function rectangle(x: number, y: number, width: number, height: number, color: string): void {
@@ -68,28 +70,38 @@ function frame(data: Usage | null, clock: string): Node {
   const amountRight = 1 + (amount.length + 1) * 8 - 2;
   const clockX = Math.floor((amountRight + 51 - clockWidth) / 2);
   text(clock, clockX, 4, "g", 1);
-  text(label, 51, 1, stale ? "b" : "w", 1);
-  text("CODEX", 51, 7, "g", 1);
+  text(alert ? "RESET" : label, 51, 1, alert ? "a" : stale ? "b" : "w", 1);
+  text(alert ? alert.text : "CODEX", 51, 7, alert ? "a" : "g", 1);
   rectangle(1, 14, 70, 2, "t");
   rectangle(1, 14, Math.round(70 * remaining / 100), 2, "b");
-  return stack({ width: 72, height: 16, justify: "start", align: "start" }, [{
-    type: "xpmbitmap", id: "big_number", width: 72, height: 16,
-    data: "! XPM2\n72 16 5 1\n. c #000000\nw c #E9EDF2\ng c #7E8B9B\nt c #202A35\nb c " +
-      accent + "\n" + pixels.map(row => row.join("")).join("\n"),
-  }]);
+  const palette = ". c #000000\nw c #E9EDF2\ng c #7E8B9B\nt c #202A35\nb c " +
+    accent + "\na c " + (alert?.urgent ? "#FF6454" : "#E4A34A");
+  const panel = pixels.slice(1, 12).map(row => row.slice(51, 72).join(""));
+  // Keep the second-by-second alert separate so unchanged pixels are not resent.
+  for (let y = 1; y < 12; y++) for (let x = 51; x < 72; x++) pixels[y][x] = ".";
+  return stack({ width: 72, height: 16, justify: "start", align: "start" }, [
+    { type: "xpmbitmap", id: "big_number", width: 72, height: 16,
+      data: "! XPM2\n72 16 6 1\n" + palette + "\n" + pixels.map(row => row.join("")).join("\n") },
+    { type: "xpmbitmap", id: "reset_panel", dx: 51, dy: 1, width: 21, height: 11, z_index: 1,
+      data: "! XPM2\n21 11 6 1\n" + palette + "\n" + panel.join("\n") },
+  ]);
 }
 function main(): void {
   let data: Usage | null = null;
   let clock = "--:--";
   let stopped = false;
   let pending = false;
-  let lastFrame = "";
+  const lastElements: Record<string, string> = {};
+  let lastPoll = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
   const report = (error: unknown) => console.error(APP + ": " + String(error));
   async function update(read: boolean): Promise<void> {
     if (pending || stopped) return;
     pending = true;
+    if (timer !== null) clearTimeout(timer);
     try {
-      if (read) {
+      if (read || Date.now() - lastPoll >= POLL_MS) {
+        lastPoll = Date.now();
         try {
           const response = await fetch("http://localhost/api/apps/settings?app_id=" + APP);
           if (response.ok) {
@@ -98,29 +110,34 @@ function main(): void {
             if (valid(next)) data = next;
           }
         } catch (error) { report(error); }
-      }
-      try {
-        const response = await fetch("http://localhost/api/time");
-        if (response.ok) {
-          const time = await response.json() as { timestamp: string };
-          const match = /^\d{4}-\d{2}-\d{2}T(\d{2}):(\d{2}):/.exec(time.timestamp);
-          if (match) {
-            const hour = Number(match[1]);
-            if (hour < 24 && Number(match[2]) < 60) clock = String(hour % 12 || 12) + ":" + match[2];
+        try {
+          const response = await fetch("http://localhost/api/time");
+          if (response.ok) {
+            const time = await response.json() as { timestamp: string };
+            const match = /^\d{4}-\d{2}-\d{2}T(\d{2}):(\d{2}):/.exec(time.timestamp);
+            if (match) {
+              const hour = Number(match[1]);
+              if (hour < 24 && Number(match[2]) < 60) clock = String(hour % 12 || 12) + ":" + match[2];
+            }
           }
-        }
-      } catch (error) { report(error); }
-      if (stopped) return;
-      const elements = render(frame(data, clock));
-      const serialized = JSON.stringify(elements);
-      if (serialized !== lastFrame) {
-        await device.DisplayDraw({ application_name: APP, priority: 50, elements });
-        lastFrame = serialized;
+        } catch (error) { report(error); }
       }
-    } finally { pending = false; }
+      if (stopped) return;
+      const elements = render(frame(data, clock, Date.now()));
+      const changed = elements.filter(element => lastElements[element.id] !== JSON.stringify(element));
+      if (changed.length) {
+        await device.DisplayDraw({ application_name: APP, priority: 50, elements: changed });
+        for (const element of changed) lastElements[element.id] = JSON.stringify(element);
+      }
+    } finally {
+      pending = false;
+      if (!stopped) {
+        const delay = resetExpiryAlert(data, Date.now())?.urgent ? 1000 - Date.now() % 1000 : POLL_MS;
+        timer = setTimeout(() => { void update(false).catch(report); }, delay);
+      }
+    }
   }
   void update(true).catch(report);
-  const timer = setInterval(() => { void update(true).catch(report); }, POLL_MS);
   const unbind = listen("input", (event) => {
     if (stopped || event.action !== "short") return;
     if (event.key === "ok" || event.key === "start") {
@@ -128,7 +145,7 @@ function main(): void {
     }
     if (event.key === "back") {
       stopped = true;
-      clearInterval(timer);
+      if (timer !== null) clearTimeout(timer);
       setTimeout(unbind, 0);
     }
   });
