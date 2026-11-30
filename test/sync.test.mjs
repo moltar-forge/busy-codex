@@ -15,6 +15,7 @@ test('installed helper syncs through configured paths and retries failed writes 
   const writes = [];
   let rejectWrites = false;
   const server = createServer(async (request, response) => {
+    if (request.url.startsWith('/api/storage/read')) { response.writeHead(400); response.end('{}'); return; }
     if (request.url === '/api/version') { response.end('{"api_semver":"27.14.0"}'); return; }
     assert.equal(request.url, '/api/apps/settings?app_id=app.moltar.codex');
     assert.equal(request.method, 'PUT');
@@ -27,7 +28,7 @@ test('installed helper syncs through configured paths and retries failed writes 
   server.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   try {
-    for (const file of ['sync.mjs', 'config.mjs']) await copyFile(join(source, 'companion', file), join(directory, file));
+    for (const file of ['sync.mjs', 'config.mjs', 'codex.mjs', 'reset.mjs']) await copyFile(join(source, 'companion', file), join(directory, file));
     const fake = join(directory, 'fake-codex');
     const used = join(directory, 'used.json');
     await writeFile(used, '62');

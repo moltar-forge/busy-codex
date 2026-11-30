@@ -16,7 +16,9 @@ test('final-hour ticks update only the alert panel, preserve the polling interva
   let nextTimer = 0;
   let input;
   let unbound = false;
+  const storage = new Map();
   const sandbox = {
+    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
     exports: {},
     require: name => {
       if (name === '@shared/device') return { device: { DisplayDraw: async value => { draws.push(value); } } };
@@ -50,13 +52,36 @@ test('final-hour ticks update only the alert panel, preserve the polling interva
   assert.equal(requests.length, 2, 'countdown ticks do not poll settings or time every second');
   await tick(14000);
   assert.equal(requests.length, 4, 'poll on the original fifteen-second interval');
-  snapshot = { ...snapshot, resetExpiresAt: null };
+  input({ key: 'ok', action: 'long' });
+  await flush();
+  assert.equal(storage.has('reset_request'), false, 'holding only arms the reset');
+  input({ key: 'ok', action: 'short' });
+  await flush();
+  assert.equal(storage.has('reset_request'), false, 'release after a hold cannot confirm it');
+  input({ key: 'back', action: 'short' });
+  await flush();
+  assert.equal(unbound, false, 'Back cancels the confirmation without exiting');
+  input({ key: 'ok', action: 'long' });
+  await flush();
+  input({ key: 'ok', action: 'press' });
+  input({ key: 'ok', action: 'short' });
+  await flush();
+  const request = JSON.parse(storage.get('reset_request'));
+  assert.equal(request.expiresAt, snapshot.resetExpiresAt);
+  const requestId = request.id;
+  input({ key: 'ok', action: 'long' });
+  await flush();
+  assert.equal(JSON.parse(storage.get('reset_request')).id, requestId, 'pending confirmation cannot create another request');
+  snapshot = { ...snapshot, actionId: requestId, action: 'used', resetExpiresAt: null };
+
   await tick(15000);
   const panel = draws.at(-1).elements.find(element => element.id === 'reset_panel');
   assert.ok(panel, 'clearing a consumed reset redraws the normal panel');
-  const drawCount = draws.length;
+  assert.equal(storage.has('reset_request'), false, 'acknowledged intent is removed');
+  await tick(11000);
+  const settledDrawCount = draws.length;
   await tick(1000);
-  assert.equal(draws.length, drawCount, 'normal mode stops second-by-second redraws');
+  assert.equal(draws.length, settledDrawCount, 'normal mode stops second-by-second redraws');
   input({ key: 'back', action: 'short' });
   await tick(0);
   assert.equal(unbound, true);

@@ -81,7 +81,10 @@ If the device is disconnected, teardown still removes the Mac updater and report
 - Expiring earned resets: only available reset credits that expire **before the weekly quota resets** qualify. In their final 24 hours, the right-hand panel shows amber `RESET` and time remaining. In the final hour it turns red and counts down `MM:SS` each second. The large percentage and center clock stay visible. When a reset expires or is consumed, the alert clears. Credits with no expiry, or an expiry at/after the weekly reset, do not trigger this alert. If no weekly deadline is reported, no credit-expiry alert is shown.
 - Bottom bar: remaining allowance; blue normally, red at 10% or less.
 - `STALE` and amber: no fresh usage snapshot for ten minutes. `USB` / `--%`: no valid snapshot yet.
-- OK or Start refreshes the on-device snapshot. Back exits the app; long Back remains the firmware's force-quit gesture.
+- During an eligible credit's **final hour**, hold **OK** until `USE? / TAPOK` appears, release, and tap **OK** to confirm within ten seconds. Back cancels the prompt. A normal OK/Start tap still refreshes.
+- After confirmation: `WAIT / RESET`, then `USED / RESET` on success or `ERROR / RETRY` if it cannot be applied. The Mac must be awake and connected. Button pickup happens on the five-second mailbox poll, with additional API/network latency.
+- The helper checks the exact credit again immediately before use. It will not substitute another credit, consume outside the final hour, or consume after the weekly reset. Confirmations expire after two minutes. Durable server idempotency keys prevent an uncertain response or duplicate button request from spending a second credit.
+- During a pending confirmation, the bar reads acknowledgements every five seconds; normal on-device polling stays at 15 seconds. Back exits the app; long Back remains the firmware's force-quit gesture.
 
 The app respects the device's brightness setting. If automatic brightness fluctuates, choose a fixed level in BUSY Bar settings. Setup does not change brightness.
 
@@ -91,23 +94,25 @@ The app respects the device's brightness setting. If automatic brightness fluctu
 Codex sign-in on the Mac
     │ read-only account/rateLimits/read (Codex app-server)
     ▼
-Mac updater, every 60 seconds
+Mac updater: usage every 60s; final-hour buttons every 5s
     │ tiny settings snapshot over USB or Wi-Fi HTTP
     ▼
 BUSY Bar JavaScript app
     └─ percentage · clock · reset countdown · progress bar
 ```
 
-The Mac must be awake, signed in, and able to reach the bar over USB or Wi-Fi for live usage updates. Credentials stay with Codex on the Mac. The bar receives only remaining percentage, window duration, quota reset timestamp, snapshot timestamp, and the earliest qualifying earned-reset expiry. Reset credit IDs stay on the Mac. The app never redeems a reset; use Codex to do that. It never receives an access token.
+The Mac must be awake, signed in, and able to reach the bar over USB or Wi-Fi for live usage updates. Credentials stay with Codex on the Mac. The bar receives only remaining percentage, window duration, quota reset timestamp, snapshot timestamp, and the earliest qualifying earned-reset expiry. Reset credit IDs stay on the Mac. It redeems a reset only after the physical OK-button confirmation described below. Credit IDs and server idempotency keys remain on the Mac. It never receives an access token. Physical button intents are written to app-local storage; only the Mac performs the authenticated reset API call.
 
-The updater writes immediately when usage changes, or every five minutes as a heartbeat. The bar checks its settings and local clock every 15 seconds, redrawing only when visible pixels change. During the final-hour expiry countdown, only the small alert panel updates each second; network polling stays at 15 seconds. Network errors leave the app running; stale data is labeled. No firmware modifications or inference/model calls are needed.
+Routine Codex usage checks remain once a minute. Only during the final hour of a fresh qualifying credit, the Mac checks a small on-device button mailbox every **five seconds**. No new Codex process or account request is made for those idle mailbox checks. Disconnected-device failures back off.
+
+The updater writes immediately when usage changes, or every five minutes as a heartbeat. The bar checks its settings and local clock every 15 seconds, redrawing only when visible pixels change. During the final-hour expiry countdown, only the small alert panel updates each second; network polling stays at 15 seconds (five seconds only while awaiting a confirmed action). Network errors leave the app running; stale data is labeled. No firmware modifications or inference/model calls are needed. Merely viewing the warning or starting the app never consumes a reset.
 
 ## Installed files and troubleshooting
 
 | Location | Purpose |
 | --- | --- |
 | `~/Library/Application Support/BUSYCodex/` | Installed updater, generated `config.json`, and usage cache |
-| `~/Library/LaunchAgents/app.moltar.busy-codex-usage.plist` | Per-user launchd service, runs at login and every minute |
+| `~/Library/LaunchAgents/app.moltar.busy-codex-usage.plist` | Per-user launchd service, runs continuously after login |
 | `~/Library/Logs/BUSYCodex/sync.log` | Diagnostic output retained by teardown |
 
 ```sh

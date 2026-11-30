@@ -48,7 +48,7 @@ async function main() {
     }
     await installHelper({ ...options, config: { barUrl: address, codexPath } });
     if (!values['helper-only']) await busy('app', 'run', ...deviceArgs);
-    console.log('Installed. The updater runs at login and every minute. Re-run setup after updating the code.');
+    console.log('Installed. The updater stays running after login; usage checks remain once a minute. Re-run setup after updating the code.');
   } else {
     console.log(`Remove: ${values['helper-only'] ? 'Mac updater only' : 'device app and Mac updater'}\nBUSY Bar: ${address}\nUpdater: ${paths.data}\nLaunchAgent: ${paths.plist}\nDiagnostic logs retained: ${paths.logs}`);
     if (values['dry-run']) return;

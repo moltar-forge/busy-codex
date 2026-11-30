@@ -31,10 +31,11 @@ export function launchAgent({ paths, nodePath }) {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>${AGENT_LABEL}</string>
-<key>ProgramArguments</key><array><string>${xml(nodePath)}</string><string>${xml(join(paths.data, 'sync.mjs'))}</string></array>
+<key>ProgramArguments</key><array><string>${xml(nodePath)}</string><string>${xml(join(paths.data, 'sync.mjs'))}</string><string>--watch</string></array>
 <key>WorkingDirectory</key><string>${xml(paths.data)}</string>
 <key>RunAtLoad</key><true/>
-<key>StartInterval</key><integer>60</integer>
+<key>KeepAlive</key><true/>
+<key>ThrottleInterval</key><integer>10</integer>
 <key>StandardOutPath</key><string>${xml(join(paths.logs, 'sync.log'))}</string>
 <key>StandardErrorPath</key><string>${xml(join(paths.logs, 'sync.log'))}</string>
 <key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(dirname(nodePath))}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
@@ -56,7 +57,7 @@ export async function installHelper(options, runner = run) {
   await mkdir(paths.data, { recursive: true, mode: 0o700 });
   await mkdir(paths.logs, { recursive: true, mode: 0o700 });
   await mkdir(dirname(paths.plist), { recursive: true });
-  for (const file of ['sync.mjs', 'config.mjs']) await copyFile(join(source, 'companion', file), join(paths.data, file));
+  for (const file of ['sync.mjs', 'config.mjs', 'codex.mjs', 'reset.mjs']) await copyFile(join(source, 'companion', file), join(paths.data, file));
   await writeFile(join(paths.data, 'config.json'), JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
   await writeFile(paths.plist, launchAgent(options), { mode: 0o600 });
   // A setup or reinstall always sends a fresh snapshot, even if usage hasn't changed.
@@ -66,7 +67,7 @@ export async function installHelper(options, runner = run) {
 
 export async function uninstallHelper({ paths, uid }, runner = run) {
   await stopAgent(uid, runner);
-  for (const file of [paths.plist, ...['sync.mjs', 'config.mjs', 'config.json', 'last-sync.json', 'last-sync.json.next'].map(name => join(paths.data, name))]) {
+  for (const file of [paths.plist, ...['sync.mjs', 'config.mjs', 'codex.mjs', 'reset.mjs', 'reset-action.json', 'reset-action.json.next', 'config.json', 'last-sync.json', 'last-sync.json.next'].map(name => join(paths.data, name))]) {
     await unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
   }
 }

@@ -22,3 +22,6 @@ companion/sync.log
 # Local updater configuration and interrupted state writes
 companion/config.json
 companion/last-sync.json.next
+
+companion/reset-action.json
+companion/reset-action.json.next

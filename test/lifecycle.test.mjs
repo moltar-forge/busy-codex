@@ -59,5 +59,6 @@ test('install, reinstall and repeated uninstall use isolated paths and retain lo
 test('launchAgent safely escapes executable paths', () => {
   const content = launchAgent({ paths: installationPaths('/example/A & B'), nodePath: '/example/"node"' });
   assert.match(content, /&quot;node&quot;/);
-  assert.match(content, /<integer>60<\/integer>/);
+  assert.match(content, /<string>--watch<\/string>/);
+  assert.match(content, /<key>KeepAlive<\/key><true\/>/);
 });
