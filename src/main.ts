@@ -76,8 +76,8 @@ function frame(data: Usage | null, clock: string, now: number, button: ButtonPan
   const amountRight = 1 + (amount.length + 1) * 8 - 2;
   const clockX = Math.floor((amountRight + 51 - clockWidth) / 2);
   text(clock, clockX, 4, "g", 1);
-  text(button ? button.title : alert ? "RESET" : label, 51, 1, button || alert ? "a" : stale ? "b" : "w", 1);
-  text(button ? button.text : alert ? alert.text : "CODEX", 51, 7, button || alert ? "a" : "g", 1);
+  text(button ? button.title : alert ? alert.text : label, 51, 1, button || alert ? "a" : stale ? "b" : "w", 1);
+  text(button ? button.text : alert ? "RESET" : "CODEX", 51, 7, button || alert ? "a" : "g", 1);
   rectangle(1, 14, 70, 2, "t");
   rectangle(1, 14, Math.round(70 * remaining / 100), 2, "b");
   const palette = ". c #000000\nw c #E9EDF2\ng c #7E8B9B\nt c #202A35\nb c " +
