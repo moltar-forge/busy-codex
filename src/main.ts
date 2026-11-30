@@ -81,7 +81,7 @@ function frame(data: Usage | null, clock: string, now: number, button: ButtonPan
   rectangle(1, 14, 70, 2, "t");
   rectangle(1, 14, Math.round(70 * remaining / 100), 2, "b");
   const palette = ". c #000000\nw c #E9EDF2\ng c #7E8B9B\nt c #202A35\nb c " +
-    accent + "\na c " + (button ? button.color : alert?.urgent ? "#FF6454" : "#E4A34A");
+    accent + "\na c " + (button ? button.color : alert?.urgent ? "#FF6454" : alert?.warning ? "#E4A34A" : "#E9EDF2");
   const panel = pixels.slice(1, 12).map(row => row.slice(51, 72).join(""));
   // Keep the second-by-second alert separate so unchanged pixels are not resent.
   for (let y = 1; y < 12; y++) for (let x = 51; x < 72; x++) pixels[y][x] = ".";
