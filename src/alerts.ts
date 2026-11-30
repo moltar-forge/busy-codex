@@ -21,3 +21,9 @@ export function resetExpiryAlert(data: ExpirySnapshot | null, now: number): { ur
   if (!warning) return { urgent, warning, text: Math.floor(minutes / 1440) + "d" + Math.floor(minutes / 60) % 24 + "h" };
   return { urgent, warning, text: Math.floor(minutes / 60) + "h" + minutes % 60 + "m" };
 }
+
+/** Only the early heads-up rotates; warnings remain pinned during the last day. */
+export function resetExpiryPanel(data: ExpirySnapshot | null, now: number): ReturnType<typeof resetExpiryAlert> {
+  const alert = resetExpiryAlert(data, now);
+  return alert && !alert.warning && Math.floor(now / 30000) % 2 === 1 ? null : alert;
+}

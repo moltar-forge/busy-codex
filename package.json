@@ -1,7 +1,7 @@
 {
   "name": "app.moltar.codex",
   "private": true,
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Remaining Codex usage over USB",
   "author": "Moltar Forge",
   "type": "module",

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { resetExpiryAlert, STALE_MS } from '../src/alerts.ts';
+import { resetExpiryAlert, resetExpiryPanel, STALE_MS } from '../src/alerts.ts';
 
 const source = await readFile(new URL('../src/main.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
@@ -24,7 +24,7 @@ test('final-hour ticks update only the alert panel, preserve the polling interva
       if (name === '@shared/device') return { device: { DisplayDraw: async value => { draws.push(value); } } };
       if (name === '@busy-app/busy-lib') return { stack: (_props, children) => children, render: children => children };
       if (name === './appmeta/manifest.json') return { default: { id: 'app.moltar.codex' } };
-      if (name === './alerts') return { resetExpiryAlert, STALE_MS };
+      if (name === './alerts') return { resetExpiryAlert, resetExpiryPanel, STALE_MS };
       throw new Error('Unexpected import: ' + name);
     },
     console: { error: message => { throw new Error(message); } },

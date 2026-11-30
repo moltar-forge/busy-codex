@@ -1,7 +1,7 @@
 import { device } from "@shared/device";
 import { stack, render, type Node } from "@busy-app/busy-lib";
 import manifest from "./appmeta/manifest.json";
-import { resetExpiryAlert, STALE_MS } from "./alerts";
+import { resetExpiryAlert, resetExpiryPanel, STALE_MS } from "./alerts";
 const APP = manifest.id;
 const POLL_MS = 15000;
 type Usage = { remaining: number; windowMins: number; resetsAt: number; updatedAt: number; resetExpiresAt?: number | null; actionId?: string; action?: string };
@@ -45,7 +45,7 @@ const GLYPHS: Record<string, string[]> = {
 };
 function frame(data: Usage | null, clock: string, now: number, button: ButtonPanel | null): Node {
   const stale = data !== null && now - data.updatedAt > STALE_MS;
-  const alert = resetExpiryAlert(data, now);
+  const alert = resetExpiryPanel(data, now);
   const remaining = data === null ? 0 : Math.round(data.remaining);
   const accent = stale || data === null ? "#E4A34A" : remaining <= 10 ? "#F06B55" : "#5AABFF";
   const amount = data === null ? "--" : String(remaining);
@@ -168,7 +168,12 @@ function main(): void {
     } finally {
       pending = false;
       if (!stopped) {
-        const delay = (request || armUntil > Date.now() || (notice && notice.until > Date.now()) || resetExpiryAlert(data, Date.now())?.urgent) ? 1000 - Date.now() % 1000 : POLL_MS;
+        const now = Date.now();
+        const alert = resetExpiryAlert(data, now);
+        const pollDelay = Math.max(1, (request ? 5000 : POLL_MS) - (now - lastPoll));
+        const fast = request || armUntil > now || (notice && notice.until > now) || alert?.urgent;
+        let delay = fast ? Math.min(1000 - now % 1000, pollDelay) : pollDelay;
+        if (alert && !alert.warning) delay = Math.min(delay, 30000 - now % 30000);
         timer = setTimeout(() => { void update(false).catch(report); }, delay);
       }
     }

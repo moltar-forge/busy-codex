@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { resetExpiryAlert, STALE_MS } from '../src/alerts.ts';
+import { resetExpiryAlert, resetExpiryPanel, STALE_MS } from '../src/alerts.ts';
 
 const now = 1_800_000_000_000;
 const data = seconds => ({ updatedAt: now, resetExpiresAt: now / 1000 + seconds });
@@ -21,4 +21,20 @@ test('missing, cleared, malformed, or stale expiry details never trigger an acti
   }
   assert.equal(resetExpiryAlert(null, now), null);
   assert.equal(resetExpiryAlert({ ...data(3600), updatedAt: now - STALE_MS - 1 }, now), null);
+});
+
+test('early expiry rotates every thirty seconds but last-day warnings stay pinned', () => {
+  const start = Math.floor(now / 60000) * 60000;
+  const upcoming = { updatedAt: start, resetExpiresAt: start / 1000 + 26 * 3600 };
+  assert.ok(resetExpiryPanel(upcoming, start));
+  assert.ok(resetExpiryPanel(upcoming, start + 29999));
+  assert.equal(resetExpiryPanel(upcoming, start + 30000), null);
+  assert.equal(resetExpiryPanel(upcoming, start + 59999), null);
+  assert.ok(resetExpiryPanel(upcoming, start + 60000));
+  for (const seconds of [86400, 3600, 60]) {
+    const warning = { updatedAt: start, resetExpiresAt: start / 1000 + seconds };
+    assert.ok(resetExpiryPanel(warning, start));
+    assert.ok(resetExpiryPanel(warning, start + 30000));
+  }
+  assert.equal(resetExpiryPanel(null, start), null);
 });
